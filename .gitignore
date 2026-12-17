@@ -1,0 +1,9 @@
+build/
+out/
+.vs/
+.vscode/
+CMakeUserPresets.json
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json
+gen_cmake.py
