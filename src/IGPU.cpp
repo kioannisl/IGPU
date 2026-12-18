@@ -30,12 +30,26 @@ WGPUStringView stlStrToWGPUStr(std::string& str) {
 	};
 }
 
+template<typename t, typename e>
+gpuExpected<t, e> createExpected(t v) {
+	return {
+		v,
+	};
+}
+
+template<typename t, typename e>
+gpuExpected<t, e> createUnexpected(e v) {
+	return {
+		v,
+	};
+}
+
 const WGPUShaderStage defaultBGLEVisibility = WGPUShaderStage_Compute;
 const uint32_t defaultBindingArraySize = 0;
 const bool defaultHasDynamicOffset = false;
 const bool defaultMappedAtCreation = false;
 
-#define CREATE_RETURN(v, t, f) std::shared_ptr<t>{&v, f};
+#define CREATE_RETURN(v, t, f) (std::shared_ptr<t>{&v, f})
 
 void bindGroupLayoutRelease(WGPUBindGroupLayout* v) {
 	if (v) { wgpuBindGroupLayoutRelease(*v); }
@@ -49,7 +63,7 @@ void computePipelineRelease(WGPUComputePipeline* v) {
 	if (v) { wgpuComputePipelineRelease(*v); }
 }
 
-int64_t getBufSize(buffer& b) {
+GPU_CALL int64_t getBufSize(buffer& b) {
 	return wgpuBufferGetSize(b->buf);
 }
 
@@ -73,7 +87,7 @@ void shaderImplRelease(shaderImpl* v) {
 	if (v->s) { wgpuShaderModuleRelease(v->s); }
 };
 
-GPU_CALL std::expected<bindGroupLayout, gpuErr> createBindGroupLayout(gpu& g, std::vector<bindGroupLayoutEntry>& entries) {
+GPU_CALL EXPECTED_TYPE<bindGroupLayout, gpuErr> createBindGroupLayout(gpu& g, std::vector<bindGroupLayoutEntry>& entries) {
 	WGPUDevice dev = g->device;
 	std::vector<WGPUBindGroupLayoutEntry> es{};
 	std::vector<uint32_t> ids{};
@@ -82,7 +96,7 @@ GPU_CALL std::expected<bindGroupLayout, gpuErr> createBindGroupLayout(gpu& g, st
 	for (size_t i = 0; i < es.size(); i++) {
 		uint32_t id = entries[i].idx;
 		if (std::find(ids.begin(), ids.end(), id) != ids.end()) {
-			return std::unexpected(gpuErr::multipleSameIdx);
+			return createUnexpected<bindGroupLayout, gpuErr>(gpuErr::multipleSameIdx);
 		}
 		ids.push_back(id);
 		WGPUBindGroupLayoutEntry bGLE = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
@@ -100,10 +114,10 @@ GPU_CALL std::expected<bindGroupLayout, gpuErr> createBindGroupLayout(gpu& g, st
 	desc.entryCount = es.size();
 	WGPUBindGroupLayout* temp = new WGPUBindGroupLayout{ wgpuDeviceCreateBindGroupLayout(dev, &desc) };
 
-	return CREATE_RETURN(*temp, WGPUBindGroupLayout, bindGroupLayoutRelease);
+	return createExpected<bindGroupLayout, gpuErr>(CREATE_RETURN(*temp, WGPUBindGroupLayout, bindGroupLayoutRelease));
 };
 
-GPU_CALL std::expected<pipelineLayout, gpuErr> createPipelineLayout(gpu& g, std::vector<bindGroupLayout>& bGLS) {
+GPU_CALL EXPECTED_TYPE<pipelineLayout, gpuErr> createPipelineLayout(gpu& g, std::vector<bindGroupLayout>& bGLS) {
 	WGPUPipelineLayoutDescriptor desc = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
 	std::vector<WGPUBindGroupLayout> vBGLS{};
 	vBGLS.resize(bGLS.size());
@@ -113,10 +127,10 @@ GPU_CALL std::expected<pipelineLayout, gpuErr> createPipelineLayout(gpu& g, std:
 	desc.bindGroupLayoutCount = bGLS.size();
 	desc.bindGroupLayouts = vBGLS.data();
 	WGPUPipelineLayout* pLayout = new WGPUPipelineLayout{ wgpuDeviceCreatePipelineLayout(g->device, &desc) };
-	return CREATE_RETURN(*pLayout, WGPUPipelineLayout, pipelineLayoutRelease);
+	return createExpected<pipelineLayout, gpuErr>(CREATE_RETURN(*pLayout, WGPUPipelineLayout, pipelineLayoutRelease));
 }
 
-GPU_CALL std::expected<computePipeline, gpuErr> createComputePipeline(gpu& g, pipelineLayout& pipeLayout) {
+GPU_CALL EXPECTED_TYPE<computePipeline, gpuErr> createComputePipeline(gpu& g, pipelineLayout& pipeLayout) {
 	WGPUDevice dev = g->device;
 	shaderImpl s = *g->shader;
 	WGPUComputePipelineDescriptor desc = WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;
@@ -124,12 +138,12 @@ GPU_CALL std::expected<computePipeline, gpuErr> createComputePipeline(gpu& g, pi
 	desc.compute.module = s.s;
 	desc.layout = *pipeLayout;
 	WGPUComputePipeline* compLayout = new WGPUComputePipeline{ wgpuDeviceCreateComputePipeline(dev, &desc) };
-	return CREATE_RETURN(*compLayout, WGPUComputePipeline, computePipelineRelease);
+	return createExpected<computePipeline, gpuErr>(CREATE_RETURN(*compLayout, WGPUComputePipeline, computePipelineRelease));
 }
 
-GPU_CALL std::expected<bindGroup, gpuErr> createBindGroup(gpu& g, std::vector<bindGroupEntry> entries, bindGroupLayout& layout) {
+GPU_CALL EXPECTED_TYPE<bindGroup, gpuErr> createBindGroup(gpu& g, std::vector<bindGroupEntry> entries, bindGroupLayout& layout) {
 	if (entries.size() > g->limits.maxBindingsPerBindGroup) {
-		return std::unexpected(gpuErr::limitExceeded);
+		return createUnexpected<bindGroup, gpuErr>(gpuErr::limitExceeded);
 	}
 	WGPUDevice dev = g->device;
 	std::vector<WGPUBindGroupEntry> es{};
@@ -139,7 +153,7 @@ GPU_CALL std::expected<bindGroup, gpuErr> createBindGroup(gpu& g, std::vector<bi
 	for (size_t i = 0; i < es.size(); i++) {
 		uint32_t id = entries[i].idx;
 		if (std::find(ids.begin(), ids.end(), id) != ids.end()) {
-			return std::unexpected(gpuErr::multipleSameIdx);
+			return createUnexpected<bindGroup, gpuErr>(gpuErr::multipleSameIdx);
 		}
 		ids.push_back(id);
 		WGPUBindGroupEntry bGE = WGPU_BIND_GROUP_ENTRY_INIT;
@@ -154,17 +168,17 @@ GPU_CALL std::expected<bindGroup, gpuErr> createBindGroup(gpu& g, std::vector<bi
 	desc.entryCount = es.size();
 	desc.layout = *layout;
 	WGPUBindGroup* temp = new WGPUBindGroup{ wgpuDeviceCreateBindGroup(dev, &desc) };
-	return CREATE_RETURN(*temp, WGPUBindGroup, bindGroupRelease);
+	return createExpected<bindGroup, gpuErr>(CREATE_RETURN(*temp, WGPUBindGroup, bindGroupRelease));
 }
 
-GPU_CALL std::expected<buffer, gpuErr> createBuffer(gpu& g, bufferDesc desc) {
+GPU_CALL EXPECTED_TYPE<buffer, gpuErr> createBuffer(gpu& g, bufferDesc desc) {
 	if (desc.type == bufferType::uniform) {
 		if (desc.readBack.size != 0) {
-			return std::unexpected(gpuErr::readbackWithUniformNotPossible);
+			return createUnexpected<buffer, gpuErr>(gpuErr::readbackWithUniformNotPossible);
 		}
 	}
 	if (desc.size > g->limits.maxBufferSize) {
-		return std::unexpected(gpuErr::limitExceeded);
+		return createUnexpected<buffer, gpuErr>(gpuErr::limitExceeded);
 	}
 	WGPUDevice dev = g->device;
 	WGPUBufferDescriptor bufDesc = WGPU_BUFFER_DESCRIPTOR_INIT;
@@ -174,17 +188,17 @@ GPU_CALL std::expected<buffer, gpuErr> createBuffer(gpu& g, bufferDesc desc) {
 	if (desc.type == bufferType::uniform) {
 		bufDesc.usage = bufDesc.usage | WGPUBufferUsage_Uniform;
 		if (desc.size > g->limits.maxUniformBufferBindingSize) {
-			return std::unexpected(gpuErr::limitExceeded);
+			return createUnexpected<buffer, gpuErr>(gpuErr::limitExceeded);
 		}
 	}
 	else if (desc.type == bufferType::storage) {
 		bufDesc.usage = bufDesc.usage | WGPUBufferUsage_Storage;
 		if (desc.size > g->limits.maxStorageBufferBindingSize) {
-			return std::unexpected(gpuErr::limitExceeded);
+			return createUnexpected<buffer, gpuErr>(gpuErr::limitExceeded);
 		}
 	}
 	else {
-		return std::unexpected(gpuErr::invldEnum);
+		return createUnexpected<buffer, gpuErr>(gpuErr::invldEnum);
 	}
 	bufferImpl* temp = new bufferImpl;
 	temp->buf = wgpuDeviceCreateBuffer(dev, &bufDesc);
@@ -192,14 +206,16 @@ GPU_CALL std::expected<buffer, gpuErr> createBuffer(gpu& g, bufferDesc desc) {
 	temp->idx = desc.idx;
 	temp->readBack = desc.readBack;
 	auto idk = bufferCreateBGEAndBGLE(*temp, temp->bGE, temp->bGLE);;
-	if (!idk.has_value()) {
-		PRINT_ERROR << "bufferCreateBGEAndBGLE returned an unexpected value: " << std::to_underlying(idk.error()) << "\n";
+	if (idk.isError()) {
+		gpuErr err;
+		idk.getError(err);
+		PRINT_ERROR << "bufferCreateBGEAndBGLE returned an unexpected value: " << sc<enumInt>(err) << "\n";
 		DIE;
 	}
-	return CREATE_RETURN(*temp, bufferImpl, bufferImplRelease);
+	return createExpected<buffer, gpuErr>(CREATE_RETURN(*temp, bufferImpl, bufferImplRelease));
 }
 
-GPU_CALL std::expected<std::monostate, gpuErr> bufferCreateBGEAndBGLE(bufferImpl& b, bindGroupEntry& bGE, bindGroupLayoutEntry& bGLE, uint32_t offset/* = 0*/) {
+GPU_CALL EXPECTED_TYPE<std::monostate, gpuErr> bufferCreateBGEAndBGLE(bufferImpl& b, bindGroupEntry& bGE, bindGroupLayoutEntry& bGLE, uint32_t offset/* = 0*/) {
 	WGPUBufferBindingType type{};
 	WGPUBufferUsage usage = wgpuBufferGetUsage(b.buf);
 	if (usage & WGPUBufferUsage_Storage) {
@@ -209,7 +225,7 @@ GPU_CALL std::expected<std::monostate, gpuErr> bufferCreateBGEAndBGLE(bufferImpl
 		type = WGPUBufferBindingType_Uniform;
 	}
 	else {
-		return std::unexpected(gpuErr::invldEnum);
+		return createUnexpected<std::monostate, gpuErr>(gpuErr::invldEnum);
 	}
 	bindGroupLayoutEntry resBGLE{};
 	resBGLE.idx = b.idx;
@@ -221,10 +237,10 @@ GPU_CALL std::expected<std::monostate, gpuErr> bufferCreateBGEAndBGLE(bufferImpl
 	resBGE.idx = b.idx;
 	resBGE.offset = offset;
 	bGE = resBGE;
-	return {};
+	return createExpected<std::monostate, gpuErr>({});
 }
 
-GPU_CALL std::expected<shader, gpuErr> createShader(gpu& g, shaderDesc desc) {
+GPU_CALL EXPECTED_TYPE<shader, gpuErr> createShader(gpu& g, shaderDesc desc) {
 	WGPUDevice dev = g->device;
 	WGPUShaderSourceWGSL wgslSource = WGPU_SHADER_SOURCE_WGSL_INIT;
 	wgslSource.chain.sType = WGPUSType_ShaderSourceWGSL;
@@ -234,13 +250,13 @@ GPU_CALL std::expected<shader, gpuErr> createShader(gpu& g, shaderDesc desc) {
 	WGPUShaderModuleDescriptor shaderDesc = WGPU_SHADER_MODULE_DESCRIPTOR_INIT;
 	shaderDesc.nextInChain = &wgslSource.chain;
 	if (desc.x > g->limits.maxComputeWorkgroupsPerDimension) {
-		return std::unexpected(gpuErr::limitExceeded);
+		return createUnexpected<shader, gpuErr>(gpuErr::limitExceeded);
 	}
 	if (desc.y > g->limits.maxComputeWorkgroupsPerDimension) {
-		return std::unexpected(gpuErr::limitExceeded);
+		return createUnexpected<shader, gpuErr>(gpuErr::limitExceeded);
 	}
 	if (desc.z > g->limits.maxComputeWorkgroupsPerDimension) {
-		return std::unexpected(gpuErr::limitExceeded);
+		return createUnexpected<shader, gpuErr>(gpuErr::limitExceeded);
 	}
  	WGPUShaderModule shaderModule = wgpuDeviceCreateShaderModule(dev, &shaderDesc);
 	shaderImpl* res = new shaderImpl;
@@ -249,10 +265,10 @@ GPU_CALL std::expected<shader, gpuErr> createShader(gpu& g, shaderDesc desc) {
 	res->x = desc.x;
 	res->y = desc.y;
 	res->z = desc.z;
-	return CREATE_RETURN(*res, shaderImpl, shaderImplRelease);
+	return createExpected<shader, gpuErr>(CREATE_RETURN(*res, shaderImpl, shaderImplRelease));
 }
 
-GPU_CALL std::expected<gpu, gpuErr> createGPU() {
+GPU_CALL EXPECTED_TYPE<gpu, gpuErr> createGPU() {
 	WGPUInstanceDescriptor instanceDesc = {};
 	WGPUInstance instance = wgpuCreateInstance(&instanceDesc);
 
@@ -349,26 +365,26 @@ GPU_CALL std::expected<gpu, gpuErr> createGPU() {
 		wgpuAdapterRelease(res->adapter);
 		wgpuInstanceRelease(res->instance);
 		delete res;
-		return std::unexpected(gpuErr::failedToGetLimits);
+		return createUnexpected<gpu, gpuErr>((gpuErr::failedToGetLimits));
 	}
 	res->queue = wgpuDeviceGetQueue(res->device);
-	return CREATE_RETURN(*res, gpuImpl, gpuImplRelease);
+	return createExpected<gpu, gpuErr>(CREATE_RETURN(*res, gpuImpl, gpuImplRelease));
 }
 
 GPU_CALL int64_t getMaxStorageBufSize(gpu& g) {
 	return std::min(g->limits.maxStorageBufferBindingSize, g->limits.maxBufferSize);
 }
 
-GPU_CALL std::expected<std::monostate, gpuErr> setShader(gpu& g, shader& s) {
+GPU_CALL EXPECTED_TYPE<std::monostate, gpuErr> setShader(gpu& g, shader& s) {
 	g->shader = s;
 	g->shader->valid = true;
-	return {};
+	return createExpected<std::monostate, gpuErr>({});
 }
 
-GPU_CALL std::expected<std::monostate, gpuErr> addBuffer(gpu& g, buffer& b) {
+GPU_CALL EXPECTED_TYPE<std::monostate, gpuErr> addBuffer(gpu& g, buffer& b) {
 	g->bufs.push_back(b);
 	g->cashe.valid = false;
-	return {};
+	return createExpected<std::monostate, gpuErr>({});
 }
 
 void bufferSetData(buffer& b, fatPtr data) {
@@ -384,9 +400,9 @@ void gpuClearBuffers(gpu& g) {
 	g->bufs = {};
 }
 
-GPU_CALL std::expected<std::monostate, gpuErr> execGPU(gpu& g, bool shader) {
+GPU_CALL EXPECTED_TYPE<std::monostate, gpuErr> execGPU(gpu& g, bool shader) {
 	if (shader && !g->shader->valid) {
-		return std::unexpected(gpuErr::invldShader);
+		return createUnexpected<std::monostate, gpuErr>(gpuErr::invldShader);
 	}
 
 	uint32_t uniformAmount{}, storageAmount{};
@@ -399,14 +415,14 @@ GPU_CALL std::expected<std::monostate, gpuErr> execGPU(gpu& g, bool shader) {
 			uniformAmount++;
 		}
 		else {
-			return std::unexpected(gpuErr::invldEnum);
+			return createUnexpected<std::monostate, gpuErr>(gpuErr::invldEnum);
 		}
 	}
 	if (storageAmount > g->limits.maxStorageBuffersPerShaderStage) {
-		return std::unexpected(gpuErr::limitExceeded);
+		return createUnexpected<std::monostate, gpuErr>(gpuErr::limitExceeded);
 	}
 	if (uniformAmount > g->limits.maxUniformBuffersPerShaderStage) {
-		return std::unexpected(gpuErr::limitExceeded);
+		return createUnexpected<std::monostate, gpuErr>(gpuErr::limitExceeded);
 	}
 
 	std::vector<bindGroupLayoutEntry> bGLES{};
@@ -420,30 +436,38 @@ GPU_CALL std::expected<std::monostate, gpuErr> execGPU(gpu& g, bool shader) {
 
 	if (!g->cashe.valid) {
 		auto bGLExp = createBindGroupLayout(g, bGLES);
-		if (!bGLExp.has_value()) {
-			PRINT_ERROR << "createBindGroupLayout returned an unexpected value: " << std::to_underlying(bGLExp.error()) << "\n";
+		if (bGLExp.isError()) {
+			gpuErr err;
+			bGLExp.getError(err);
+			PRINT_ERROR << "createBindGroupLayout returned an unexpected value: " << sc<enumInt>(err) << "\n";
 			DIE;
 		}
-		g->cashe.bGL = bGLExp.value();
+		bGLExp.getValue(g->cashe.bGL);
 		std::vector<bindGroupLayout> bGLS{ g->cashe.bGL };
 		auto pipeLayExp = createPipelineLayout(g, bGLS);
-		if (!pipeLayExp.has_value()) {
-			PRINT_ERROR << "createPipelineLayout returned an unexpected value: " << std::to_underlying(pipeLayExp.error()) << "\n";
+		if (pipeLayExp.isError()) {
+			gpuErr err;
+			pipeLayExp.getError(err);
+			PRINT_ERROR << "createPipelineLayout returned an unexpected value: " << sc<enumInt>(err) << "\n";
 			DIE;
 		}
-		g->cashe.pL = pipeLayExp.value();
+		pipeLayExp.getValue(g->cashe.pL);
 		auto compPipeExp = createComputePipeline(g, g->cashe.pL);
-		if (!compPipeExp.has_value()) {
-			PRINT_ERROR << "createPipelineLayout returned an unexpected value: " << std::to_underlying(compPipeExp.error()) << "\n";
+		if (compPipeExp.isError()) {
+			gpuErr err;
+			compPipeExp.getError(err);
+			PRINT_ERROR << "createPipelineLayout returned an unexpected value: " << sc<enumInt>(err) << "\n";
 			DIE;
 		}
-		g->cashe.cP = compPipeExp.value();
+		compPipeExp.getValue(g->cashe.cP);
 		auto bGExp = createBindGroup(g, bGES, g->cashe.bGL);
-		if (!bGExp.has_value()) {
-			PRINT_ERROR << "createBindGroup returned an unexpected value: " << std::to_underlying(bGExp.error()) << "\n";
+		if (bGExp.isError()) {
+			gpuErr err;
+			bGExp.getError(err);
+			PRINT_ERROR << "createBindGroup returned an unexpected value: " << sc<enumInt>(err) << "\n";
 			DIE;
 		}
-		g->cashe.bG = bGExp.value();
+		bGExp.getValue(g->cashe.bG);
 		g->cashe.valid = true;
 	}
 
@@ -483,7 +507,7 @@ GPU_CALL std::expected<std::monostate, gpuErr> execGPU(gpu& g, bool shader) {
 		uint64_t gBufSize = wgpuBufferGetSize((*g->bufs[i]).buf);
 		if (gBufSize < dBufSize) {
 			wgpuBufferDestroy(stagingBuffer);
-			return std::unexpected(gpuErr::bufferSizeSmallerThanDataSize);
+			return createUnexpected<std::monostate, gpuErr>(gpuErr::bufferSizeSmallerThanDataSize);
 		};
 		wgpuQueueWriteBuffer(g->queue, (*g->bufs[i]).buf, 0, (*g->bufs[i]).data.data, dBufSize);
 	}
@@ -551,7 +575,7 @@ GPU_CALL std::expected<std::monostate, gpuErr> execGPU(gpu& g, bool shader) {
 		if (dBufSize > readBackSize) {
 			wgpuBufferUnmap(stagingBuffer);
 			wgpuBufferDestroy(stagingBuffer);
-			return std::unexpected<gpuErr>(gpuErr::bufferSizeBiggerThanReadBackSize);
+			return createUnexpected<std::monostate, gpuErr>(gpuErr::bufferSizeBiggerThanReadBackSize);
 		}
 		uint8_t* dPtr = (*g->bufs[i]).readBack.data;
 		std::memcpy(dPtr, bPtr + lastMemCopyOffset, dBufSize);
@@ -560,5 +584,5 @@ GPU_CALL std::expected<std::monostate, gpuErr> execGPU(gpu& g, bool shader) {
 
 	wgpuBufferUnmap(stagingBuffer);
 	wgpuBufferDestroy(stagingBuffer);
-	return {};
+	return createExpected<std::monostate, gpuErr>({});
 }

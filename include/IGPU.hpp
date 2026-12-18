@@ -9,12 +9,13 @@
 #include <cstdint>
 #include <memory>
 
-#define sp std::shared_ptr
 #define rc reinterpret_cast
 #define sc static_cast
+//#define sp std::shared_ptr
+template<typename t> using sp = std::shared_ptr<t>;
 
-#define ON_UNEXPECTED(exp, res, f) do { if (!exp.has_value()) { f; }; res = exp.value(); } while(false);
-#define ON_UNEXPECTED_NO_RES(exp, f) do { if (!exp.has_value()) { f; } } while (false);
+#define ON_UNEXPECTED(exp, res, f) do { if (exp.isError()) { f; }; exp.getValue(res); } while(false);
+#define ON_UNEXPECTED_NO_RES(exp, f) do { if (exp.isError()) { f; } } while (false);
 
 #define PRINT_ERROR std::cerr << "[ERROR]"
 #define PRINT_INFO std::cout << "[INFO]"
@@ -26,7 +27,10 @@ struct fatPtr {
 	size_t size;
 };
 
-enum class gpuErr {
+using enumInt = uint32_t;
+
+enum class gpuErr : enumInt {
+	noErr,
 	multipleSameIdx,
 	invldEnum,
 	readbackWithUniformNotPossible,
@@ -136,20 +140,66 @@ using gpu = sp<gpuImpl>;
 
 #define GPU_CALL [[nodiscard]]
 
-GPU_CALL std::expected<computePipeline, gpuErr> createComputePipeline(gpu& g, pipelineLayout& pipeLayout);
-GPU_CALL std::expected<bindGroupLayout, gpuErr> createBindGroupLayout(gpu& g, std::vector<bindGroupLayoutEntry>& entries);
-GPU_CALL std::expected<pipelineLayout, gpuErr> createPipelineLayout(gpu& g, std::vector<bindGroupLayout>& bGLS);
-GPU_CALL std::expected<shader, gpuErr> createShader(gpu& g, shaderDesc desc);
-GPU_CALL std::expected<bindGroup, gpuErr> createBindGroup(gpu& g, std::vector<bindGroupEntry> entries, bindGroupLayout& layout);
-GPU_CALL std::expected<buffer, gpuErr> createBuffer(gpu& g, bufferDesc desc);
-GPU_CALL std::expected<gpu, gpuErr> createGPU();
+template<typename t, typename e>
+class gpuExpected {
+private:
+	std::variant<t, e> val;
+	bool isErrorV;
 
-GPU_CALL std::expected<std::monostate, gpuErr> bufferCreateBGEAndBGLE(bufferImpl& b, bindGroupEntry& bGE, bindGroupLayoutEntry& bGLE, uint32_t offset = 0);
-int64_t getBufSize(buffer& b);
+	template<typename t, typename e> friend
+	gpuExpected<t, e> createExpected(t v);
+
+	template<typename t, typename e> friend
+	gpuExpected<t, e> createUnexpected(e v);
+
+	gpuExpected(t t) {
+		this->isErrorV = false;
+		this->val = t;
+	}
+
+	gpuExpected(e e) {
+		this->isErrorV = true;
+		this->val = e;
+	}
+public:
+	bool isError() {
+		return this->isErrorV;
+	};
+	bool isValue() {
+		return !this->isErrorV;
+	};
+	bool getValue(t& v) {
+		if (!this->isError()) v = std::get<t>(this->val);
+		return this->isError();
+	}
+	bool getError(e& v) {
+		if (this->isError()) v = std::get<e>(this->val);
+		return this->isError();
+	}
+};
+
+template<typename t, typename e>
+gpuExpected<t, e> createExpected(t v);
+
+template<typename t, typename e>
+gpuExpected<t, e> createUnexpected(t v);
+
+#define EXPECTED_TYPE gpuExpected
+
+GPU_CALL EXPECTED_TYPE<computePipeline, gpuErr> createComputePipeline(gpu& g, pipelineLayout& pipeLayout);
+GPU_CALL EXPECTED_TYPE<bindGroupLayout, gpuErr> createBindGroupLayout(gpu& g, std::vector<bindGroupLayoutEntry>& entries);
+GPU_CALL EXPECTED_TYPE<pipelineLayout, gpuErr> createPipelineLayout(gpu& g, std::vector<bindGroupLayout>& bGLS);
+GPU_CALL EXPECTED_TYPE<shader, gpuErr> createShader(gpu& g, shaderDesc desc);
+GPU_CALL EXPECTED_TYPE<bindGroup, gpuErr> createBindGroup(gpu& g, std::vector<bindGroupEntry> entries, bindGroupLayout& layout);
+GPU_CALL EXPECTED_TYPE<buffer, gpuErr> createBuffer(gpu& g, bufferDesc desc);
+GPU_CALL EXPECTED_TYPE<gpu, gpuErr> createGPU();
+
+GPU_CALL EXPECTED_TYPE<std::monostate, gpuErr> bufferCreateBGEAndBGLE(bufferImpl& b, bindGroupEntry& bGE, bindGroupLayoutEntry& bGLE, uint32_t offset = 0);
+GPU_CALL int64_t getBufSize(buffer& b);
 GPU_CALL int64_t getMaxStorageBufSize(gpu& g);
-GPU_CALL std::expected<std::monostate, gpuErr> setShader(gpu& g, shader& s);
-GPU_CALL std::expected<std::monostate, gpuErr> addBuffer(gpu& g, buffer& b);
+GPU_CALL EXPECTED_TYPE<std::monostate, gpuErr> setShader(gpu& g, shader& s);
+GPU_CALL EXPECTED_TYPE<std::monostate, gpuErr> addBuffer(gpu& g, buffer& b);
 void bufferSetData(buffer& b, fatPtr data);
 void bufferSetReadBack(buffer& b, fatPtr rB);
 void gpuClearBuffers(gpu& g);
-GPU_CALL std::expected<std::monostate, gpuErr> execGPU(gpu& g, bool shader = true);
+GPU_CALL EXPECTED_TYPE<std::monostate, gpuErr> execGPU(gpu& g, bool shader = true);
